@@ -65,7 +65,7 @@ FUENTES_RSS = [
     {"nombre": "MinAmbiente", "url": "https://news.google.com/rss/search?q=site:minambiente.gov.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["medio ambiente", "general", "colombia"], "tipo": "nacional"},
     {"nombre": "ICETEX Prensa", "url": "https://news.google.com/rss/search?q=site:icetex.gov.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "empleo", "colombia"], "tipo": "nacional"},
     {"nombre": "Colombia.com", "url": "https://news.google.com/rss/search?q=site:colombia.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "colombia", "vida", "deportes"], "tipo": "nacional"},
-    {"nombre": "AS Colombia", "url": "https://news.google.com/rss/search?q=site:colombia.as.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["deportes", "general"], "tipo": "nacional"},
+    {"nombre": "AS Colombia", "url": "https://news.google.com/rss/search?q=site:colombia.as.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["deportes", "general"], "tipo": "nacional", "categoria_propia": "deportes"},
     {"nombre": "El Colombiano — Cultura", "url": "https://www.elcolombiano.com/rss/cultura.xml", "categorias": ["cultura", "vida"], "tipo": "nacional"},
     {"nombre": "El Colombiano — Salud", "url": "https://news.google.com/rss/search?q=site:elcolombiano.com+salud&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida"], "tipo": "nacional"},
     {"nombre": "La FM Economía", "url": "https://news.google.com/rss/search?q=site:lafm.com.co+economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "finanzas"], "tipo": "nacional"},
@@ -73,7 +73,7 @@ FUENTES_RSS = [
     {"nombre": "Noticias RCN — Economía", "url": "https://news.google.com/rss/search?q=site:noticiasrcn.com/economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "finanzas", "mis finanzas", "empleo"], "tipo": "nacional"},
     {"nombre": "Noticias RCN — Salud y Bienestar", "url": "https://news.google.com/rss/search?q=site:noticiasrcn.com/salud-y-bienestar&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida"], "tipo": "nacional"},
     {"nombre": "Chica Noticias Salud", "url": "https://news.google.com/rss/search?q=site:chicanoticias.com+salud&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida", "tendencias"], "tipo": "nacional"},
-    {"nombre": "Aviación Line Colombia", "url": "https://news.google.com/rss/search?q=site:aviacionline.com+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "transporte", "negocios"], "tipo": "nacional"},
+    {"nombre": "Aviación Line Colombia", "url": "https://news.google.com/rss/search?q=site:aviacionline.com+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "transporte", "negocios"], "tipo": "nacional", "categoria_propia": "transporte"},
 
     # ── NUEVAS FUENTES (INTERNACIONAL / CIENCIA / OTROS) ────────
     {"nombre": "National Geographic LA", "url": "https://news.google.com/rss/search?q=site:nationalgeographicla.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["medio ambiente", "salud", "tendencias", "cultura"], "tipo": "mundo"},

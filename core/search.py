@@ -5,7 +5,7 @@ import urllib.parse
 from core.logger import logger as log
 
 from core.config import (
-    FUENTES_RSS, MEDIOS_PROHIBIDOS, CATEGORIAS_RELACIONADAS,
+    FUENTES_RSS, MEDIOS_PROHIBIDOS,
     ZONA_COLOMBIA
 )
 from core.scraper import fetch_fuente_async
@@ -13,7 +13,7 @@ from core.ai_tags import GroqTagService, enriquecer_metadatos_seo
 from core.filters import (
     _fecha_a_date_colombia, _es_razon_medio_prohibido, _esta_bloqueado,
     _articulo_es_nacional_colombia, _articulo_cumple_filtro_mundo,
-    _articulo_coincide_categoria, _es_tendencia_valida,
+    _elegir_categoria,
     _es_coincidencia_lista_negra, _es_coincidencia_historial,
     _agregar_articulo_a_indice,
     _registro_historial_desde_articulo, _cargar_historial_articulos,
@@ -191,21 +191,7 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
             articulos_filtrados_categoria = []
             for art in articulos:
                 if cats_filtrado_set:
-                    categoria_articulo = None
-                    for cat in cats_filtrado:
-                        relacionadas = CATEGORIAS_RELACIONADAS.get(cat, set())
-                        if cat not in fuente["categorias"] and not set(fuente["categorias"]).intersection(relacionadas):
-                            continue
-                        if _articulo_coincide_categoria(
-                            cat,
-                            titulo=art.get("titulo", ""),
-                            resumen=art.get("resumen", ""),
-                            fuente=art.get("fuente", ""),
-                            categorias_fuente=fuente["categorias"],
-                        ):
-                            categoria_articulo = cat
-                            break
-
+                    categoria_articulo = _elegir_categoria(art, fuente, cats_filtrado)
                     if not categoria_articulo:
                         continue
                     art["categoria"] = categoria_articulo.upper()
@@ -222,14 +208,6 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
                 art_t_norm = art.get("t_norm", "")
                 if not art_t_norm:
                     continue
-
-                if art.get("categoria") == "TENDENCIAS":
-                    if not _es_tendencia_valida(
-                        art.get("titulo", ""),
-                        art.get("resumen", ""),
-                        art.get("fuente", ""),
-                    ):
-                        continue
 
                 # Si otro medio ya la trajo, cuenta como cobertura de esa noticia
                 repetida = _buscar_repeticion(art, articulos_vistos_por_ancla)

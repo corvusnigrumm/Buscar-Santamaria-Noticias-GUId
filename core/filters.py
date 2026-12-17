@@ -127,6 +127,19 @@ PALABRAS_RUIDO_GENERAL = (
 )
 
 CATEGORIA_REGLAS = {
+    "economia": {
+        "include": ("economia", "economico", "economica", "pib", "inflacion", "banco de la republica", "banco",
+                    "dolar", "exportacion", "exportaciones", "importaciones", "arancel", "aranceles", "impuesto",
+                    "iva", "reforma tributaria", "ley de rescate", "salario minimo", "desempleo", "deuda",
+                    "deficit", "regla fiscal", "presupuesto", "minhacienda", "ministerio de hacienda", "comercio",
+                    "mercado", "empresa", "empresarial", "industria", "inversion", "inversionista", "petroleo",
+                    "gas natural", "energia", "tarifa", "precio", "gasolina", "combustible", "cafetero",
+                    "agricultura", "ganaderia", "bolsa de valores", "tasa de interes", "tasas de interes",
+                    "ecopetrol", "dane", "fmi", "banco mundial", "bitcoin", "criptomoneda", "vivienda", "credito",
+                    "ventas", "consumo", "costo de vida", "subsidio", "recesion", "billones", "tlc"),
+        "exclude": ("futbol", "gol", "concierto", "novia", "novio", "reality", "farandula", "cantante",
+                    "asesin", "captur", "balacera", "homicidio"),
+    },
     "salud": {
         "include": ("salud", "medico", "medica", "medicina", "hospital", "clinica", "vacuna", "tratamiento", "sintomas",
                     "bienestar", "nutricion", "ejercicio", "salud mental", "psicologia", "cancer", "diabetes",
@@ -136,19 +149,21 @@ CATEGORIA_REGLAS = {
     "vida": {
         "include": ("vida", "hogar", "familia", "pareja", "viaje", "viajes", "vacaciones", "mascota", "mascotas",
                     "cocina", "receta", "descanso", "hotel", "estilo de vida", "habitos", "bienestar", "convivencia",
-                    "como", "guia", "consejos", "tips", "paso a paso"),
+                    "consejos", "tips", "paso a paso"),
         "exclude": PALABRAS_RUIDO_GENERAL + ("dolar", "euro", "inflacion", "elecciones"),
     },
     "tendencias": {
         "include": ("tendencia", "tendencias", "viral", "virales", "redes", "streaming", "famos", "moda",
                     "belleza", "lifestyle", "hogar", "consumo", "tecnologia", "app", "apps", "entretenimiento",
+                    "influencer", "farandula", "celebridad", "celebridades", "reality", "novia", "novio", "romance",
+                    "tiktok", "instagram",
                     "guia", "consejos", "tips"),
         "exclude": PALABRAS_TENDENCIA_EXCLUIDAS,
     },
     "negocios": {
         "include": ("empresa", "empresas", "negocio", "negocios", "mercado", "industria", "comercio", "startup",
-                    "startups", "emprendimiento", "inversion", "alianza", "ventas", "consumo", "supermercados",
-                    "clientes", "empresarial", "como", "guia", "estrategia", "productividad"),
+                    "startups", "emprendimiento", "inversion", "ventas", "consumo", "supermercados",
+                    "clientes", "empresarial", "productividad"),
         "exclude": PALABRAS_RUIDO_GENERAL,
     },
     "finanzas": {
@@ -171,7 +186,9 @@ CATEGORIA_REGLAS = {
     },
     "cultura": {
         "include": ("cultura", "cine", "musica", "libro", "libros", "teatro", "arte", "artista", "festival",
-                    "museo", "concierto", "pelicula", "peliculas", "serie", "series", "literatura", "danza", "netflix"),
+                    "museo", "concierto", "pelicula", "peliculas", "serie", "series", "literatura", "danza", "netflix",
+                    "cantante", "cancion", "canciones", "album", "gira", "musical", "banda", "reguetonero",
+                    "reggaeton", "vallenato", "karol g", "shakira", "actriz", "exposicion", "patrimonio"),
         "exclude": PALABRAS_RUIDO_GENERAL + ("dolar", "inflacion", "gasolina"),
     },
     "evergreen": {
@@ -203,7 +220,7 @@ CATEGORIA_REGLAS = {
     },
     "deportes": {
         "include": ("deporte", "deportes", "deportivo", "deportiva", "futbol", "futbolista", "gol", "goles", "liga",
-                    "copa", "mundial", "seleccion colombia", "libertadores", "sudamericana", "champions",
+                    "copa", "mundial de futbol", "seleccion colombia", "libertadores", "sudamericana", "champions",
                     "campeon", "campeonato", "torneo", "jugador", "jugadores", "delantero", "entrenador",
                     "ciclismo", "ciclista", "tenis", "tenista", "atletismo", "baloncesto", "nba", "formula 1",
                     "olimpicos", "estadio", "fichaje", "marcador"),
@@ -302,7 +319,7 @@ def _texto_contiene_patron(texto, patron):
         return False
     if " " in patron:
         return patron in texto
-    fin = "" if patron in RAICES_PATRONES else r"\b"
+    fin = "" if patron in RAICES_PATRONES else r"(?:s|es)?\b"  # admite el plural
     return re.search(r"\b" + re.escape(patron) + fin, texto) is not None
 
 
@@ -331,6 +348,53 @@ def _articulo_coincide_categoria(categoria, titulo="", resumen="", fuente="", ca
         return True
 
     return False
+
+
+def _elegir_categoria(articulo, fuente, categorias):
+    """La categoría que mejor encaja con la noticia, no la primera que la acepta.
+
+    El titular pesa más que el resumen, y el nombre de la fuente solo desempata.
+    Si ninguna específica encaja, va a la propia de un medio monotemático o a una
+    genérica: nunca a Economía o Salud solo porque su fuente cubra ese tema.
+    """
+    titulo = articulo.get("titulo", "")
+    if "news.google.com" in articulo.get("url", ""):
+        titulo = titulo.rsplit(" - ", 1)[0]  # sin el nombre del medio
+    resumen = articulo.get("resumen", "")
+    nombre = articulo.get("fuente", "")
+    categorias_fuente = set(fuente["categorias"])
+    texto_titulo = _texto_categoria_norm(titulo)
+    texto_resumen = _texto_categoria_norm(resumen)
+    texto_fuente = _texto_categoria_norm(nombre)
+
+    mejor, mejor_puntaje = None, 0
+    for cat in categorias:
+        regla = CATEGORIA_REGLAS.get(cat)
+        if not regla:
+            continue
+        if cat not in categorias_fuente and not categorias_fuente & CATEGORIAS_RELACIONADAS.get(cat, set()):
+            continue
+        if not _articulo_coincide_categoria(cat, titulo, resumen, "", categorias_fuente):
+            continue
+        incluye, excluye = regla["include"], regla["exclude"]
+        puntaje = (
+            3 * _contar_patrones_texto(texto_titulo, incluye)
+            + _contar_patrones_texto(texto_resumen, incluye)
+            + 0.5 * bool(_contar_patrones_texto(texto_fuente, incluye))
+            - 2 * _contar_patrones_texto(f"{texto_titulo} {texto_resumen}", excluye)
+        )
+        if puntaje > mejor_puntaje:
+            mejor, mejor_puntaje = cat, puntaje
+    if mejor:
+        return mejor
+    propia = fuente.get("categoria_propia")
+    if propia in categorias:
+        return propia
+    ambito = "mundo" if fuente.get("tipo") == "mundo" else "colombia"
+    return next(
+        (c for c in categorias if c in CATEGORIAS_GENERICAS and (c in categorias_fuente or c == ambito)),
+        None,
+    )
 
 
 def _es_tendencia_valida(titulo="", resumen="", fuente=""):
