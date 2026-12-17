@@ -1,10 +1,10 @@
 import sys
 import os
 
-# Cargar .env (funciona tanto en desarrollo como en exe compilado)
+# Cargar .env: junto al .exe si está compilado (nunca dentro de él), o del proyecto
 try:
     from dotenv import load_dotenv
-    _base = getattr(sys, '_MEIPASS', os.path.abspath("."))
+    _base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.abspath(".")
     _env_path = os.path.join(_base, '.env')
     if os.path.exists(_env_path):
         load_dotenv(_env_path)
@@ -164,10 +164,12 @@ class AppNoticiasIDEAS(ctk.CTk):
         self.create_widgets()
         sys.stdout = RedirectText(self.consola)
         sys.stderr = RedirectText(self.consola)
+        # Mostrar el progreso del motor en la consola de la ventana (el archivo de log se conserva)
         import logging as _logging
-        logger = _logging.getLogger("BuscadorNoticias")
-        logger.handlers = []
-        logger.addHandler(_logging.StreamHandler(sys.stdout))
+        for handler in list(log.handlers):
+            if not isinstance(handler, _logging.FileHandler):
+                log.removeHandler(handler)
+        log.addHandler(_logging.StreamHandler(sys.stdout))
         self.mostrar_bienvenida()
 
     def mostrar_bienvenida(self):
@@ -185,8 +187,6 @@ class AppNoticiasIDEAS(ctk.CTk):
         print("[NEW] Fuentes agregadas: La Nota Econ., Raddar,")
         print("      Mi Bolsillo, Agro Negocios, DIAN, Ministerios,")
         print("      FMI, Banco Mundial, BID, CCB y más.")
-        print("[NEW] Desplazamiento de fechas: ACTIVO")
-        print("      (selección [ini,fin] → busca [fin, fin+delta])")
         print("[IDLE] Awaiting search dispatch...")
         print("")
 
@@ -242,7 +242,7 @@ class AppNoticiasIDEAS(ctk.CTk):
                        font=ctk.CTkFont(family=font_family, size=11, weight="bold"),
                        command=lambda: self._marcar(False)).pack(side="left")
 
-        # Fechas — NEW: label explicativo del desplazamiento
+        # Fechas
         fr_fecha = ctk.CTkFrame(panel_izq, fg_color="#ffffff",
                                  border_color="#e1e3e4", border_width=1, corner_radius=12)
         fr_fecha.pack(fill="x", pady=(0, 15), ipadx=5, ipady=5)
@@ -272,10 +272,10 @@ class AppNoticiasIDEAS(ctk.CTk):
                        command=lambda: [self.entry_fecha_ini.delete(0, "end"),
                                         self.entry_fecha_fin.delete(0, "end")]).pack(side="left")
 
-        # NEW: Label informativo sobre el desplazamiento de fechas
+        # Label informativo sobre el período
         self.lbl_fecha_info = ctk.CTkLabel(
             fr_fecha,
-            text="📅 Las noticias se buscarán en el período SIGUIENTE de igual duración.",
+            text="📅 Se buscarán las noticias publicadas dentro del período elegido.",
             font=ctk.CTkFont(family=font_family, size=10),
             text_color="#005931"
         )
@@ -422,10 +422,10 @@ class AppNoticiasIDEAS(ctk.CTk):
 
     def _proceso(self, seleccionadas, fecha_inicio, fecha_fin, tipo_noticias="ambas", filtrar_argentina=True):
         try:
-            cats_internas = set()
+            cats_internas = []
             for cat_gui in seleccionadas:
                 for c in MAPA_CATEGORIAS.get(cat_gui, [cat_gui.lower()]):
-                    cats_internas.add(c)
+                    cats_internas.append(c)
 
             nombre_archivo = _siguiente_nombre_tabla()
 
@@ -460,7 +460,7 @@ class AppNoticiasIDEAS(ctk.CTk):
             print()
 
             resultado = asyncio.run(buscar_noticias_async(
-                categorias_seleccionadas=list(cats_internas),
+                categorias_seleccionadas=cats_internas,
                 fecha_inicio=fecha_busqueda_inicio,
                 fecha_fin=fecha_busqueda_fin,
                 verbose=True,
@@ -505,7 +505,7 @@ class AppNoticiasIDEAS(ctk.CTk):
                     f"Listo. Se encontraron {total_f} resultados.\n\nGuardado en: {nombre_archivo}",
                     "info"))
             else:
-                msg = resultado.get("notificacion", "No se encontraron noticias.")
+                msg = resultado.get("notificacion") or "No se encontraron noticias nuevas."
                 log.warning(msg)
                 self.after(0, lambda: self._msg("Sin resultados", msg, "warning"))
 

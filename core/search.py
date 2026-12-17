@@ -15,14 +15,16 @@ from core.filters import (
     _articulo_es_nacional_colombia, _articulo_cumple_filtro_mundo,
     _articulo_coincide_categoria, _es_tendencia_valida,
     _es_coincidencia_lista_negra, _es_coincidencia_historial,
-    _es_coincidencia_indice_repeticion, _agregar_articulo_a_indice,
+    _agregar_articulo_a_indice,
     _registro_historial_desde_articulo, _cargar_historial_articulos,
     _guardar_historial_articulos, _cargar_historial_medios_prohibidos,
     _guardar_historial_medios_prohibidos, _indexar_historial_articulos,
-    _indexar_articulos_repeticion, _expandir_categorias_solicitadas
+    _indexar_articulos_repeticion, _expandir_categorias_solicitadas,
+    _reiniciar_validaciones_ollama, _ordenar_categorias,
+    _buscar_repeticion, _nombre_medio, _anotar_exclusividad, _frecuencia_tokens
 )
 
-MAX_VALIDACIONES_OLLAMA_POR_BUSQUEDA = 30
+MAX_VALIDACIONES_OLLAMA_POR_BUSQUEDA = 3
 VENTANA_LISTA_NEGRA_DIAS = 30
 VENTANA_LISTA_NEGRA_DESCARGA_DIAS = 4
 
@@ -36,10 +38,6 @@ async def _cargar_lista_negra_medios_async(session, fecha_inicio=None, fecha_fin
     LISTA_NEGRA_MEDIOS_HASHES = set()
     LISTA_NEGRA_MEDIOS_POR_ANCLA = {}
 
-    historial_medios = _cargar_historial_medios_prohibidos()
-    if historial_medios:
-        LISTA_NEGRA_MEDIOS.extend(historial_medios)
-
     fecha_ref = fecha_fin or fecha_inicio or _fecha_a_date_colombia(datetime.now(timezone.utc))
     fecha_negra_fin = fecha_fin or fecha_ref
     fecha_negra_inicio = fecha_inicio or fecha_ref
@@ -49,14 +47,22 @@ async def _cargar_lista_negra_medios_async(session, fecha_inicio=None, fecha_fin
         fecha_negra_fin - timedelta(days=VENTANA_LISTA_NEGRA_DESCARGA_DIAS),
     )
 
+    # Conservar solo la memoria dentro de la ventana; si no, la lista crece sin límite
+    limite = fecha_negra_inicio.strftime("%Y-%m-%d")
+    LISTA_NEGRA_MEDIOS.extend(
+        item for item in _cargar_historial_medios_prohibidos()
+        if item.get("fecha", "") >= limite
+    )
+
     fuentes_lista_negra = []
     for cfg in MEDIOS_PROHIBIDOS.values():
-        fuentes_lista_negra.append({
-            "nombre": f"{cfg.get('label', '')} Base",
-            "url": cfg.get("lista_negra_url", ""),
-            "categorias": ["general"],
-            "tipo": "nacional",
-        })
+        for url in cfg.get("lista_negra_urls", []):
+            fuentes_lista_negra.append({
+                "nombre": f"{cfg.get('label', '')} Base",
+                "url": url,
+                "categorias": ["general"],
+                "tipo": "nacional",
+            })
 
     tasks = [
         fetch_fuente_async(session, f, fecha_descarga_inicio, fecha_negra_fin)
@@ -70,6 +76,14 @@ async def _cargar_lista_negra_medios_async(session, fecha_inicio=None, fecha_fin
             if articulos: LISTA_NEGRA_MEDIOS.extend(articulos)
             if lista_negra_f: LISTA_NEGRA_MEDIOS.extend(lista_negra_f)
 
+    medios_con_datos = {
+        r[0] for r in resultados
+        if isinstance(r, tuple) and len(r) == 4 and (r[2] or r[3])
+    }
+    for nombre in sorted({f["nombre"] for f in fuentes_lista_negra} - medios_con_datos):
+        log.warning(f"Lista negra sin datos nuevos de '{nombre}': revisar sus feeds RSS.")
+
+    LISTA_NEGRA_MEDIOS[:] = {item["hash_repeticion"]: item for item in LISTA_NEGRA_MEDIOS}.values()
     LISTA_NEGRA_MEDIOS_HASHES, LISTA_NEGRA_MEDIOS_POR_ANCLA = _indexar_articulos_repeticion(LISTA_NEGRA_MEDIOS)
     if LISTA_NEGRA_MEDIOS:
         historial_actualizado = []
@@ -89,16 +103,11 @@ async def _cargar_lista_negra_medios_async(session, fecha_inicio=None, fecha_fin
         )
 
 async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None, fecha_fin=None,
-                    max_por_fuente=20, max_total=1000, verbose=True,
+                    max_por_fuente=20, max_total=2000, verbose=True,
                     tipo_noticias="ambas", filtrar_argentina=True,
                     usar_gemini=True):
 
-    if categorias_seleccionadas:
-        cats_ordenadas = [c.lower() for c in categorias_seleccionadas]
-    else:
-        cats_ordenadas = []
-
-    cats_filtrado = list(cats_ordenadas)
+    cats_filtrado = _ordenar_categorias(categorias_seleccionadas)
     cats_filtrado_set = set(cats_filtrado) if cats_filtrado else None
     cats_expandidas = _expandir_categorias_solicitadas(cats_filtrado) if cats_filtrado else set()
 
@@ -120,8 +129,12 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
         log.info("  BUSCADOR SANTAMARIA 8.0 — ASYNC ENGINE + GEMINI AI")
         log.info("=" * 60)
 
-    async with aiohttp.ClientSession() as session:
+    _reiniciar_validaciones_ollama(MAX_VALIDACIONES_OLLAMA_POR_BUSQUEDA)
+
+    # El Espectador envía cabeceras de más de 8 KB, el límite por defecto de aiohttp
+    async with aiohttp.ClientSession(max_line_size=65536, max_field_size=65536) as session:
         await _cargar_lista_negra_medios_async(session, fecha_inicio, fecha_fin, verbose)
+        frecuencia_negra = _frecuencia_tokens(LISTA_NEGRA_MEDIOS)
 
         todas = []
         fuentes_fallidas = []
@@ -204,7 +217,8 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
             articulos = articulos_filtrados_categoria
 
             nuevos = []
-            for art in articulos[:max_por_fuente]:
+            articulos.sort(key=lambda a: a["fecha_dt"], reverse=True)
+            for art in articulos:
                 art_t_norm = art.get("t_norm", "")
                 if not art_t_norm:
                     continue
@@ -217,6 +231,16 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
                     ):
                         continue
 
+                # Si otro medio ya la trajo, cuenta como cobertura de esa noticia
+                repetida = _buscar_repeticion(art, articulos_vistos_por_ancla)
+                if repetida:
+                    repetida["medios"].add(_nombre_medio(art))
+                    continue
+
+                # El límite cuenta noticias aceptadas, no las revisadas
+                if len(nuevos) >= max_por_fuente:
+                    continue
+
                 if _es_coincidencia_lista_negra(
                     art,
                     LISTA_NEGRA_MEDIOS_HASHES,
@@ -227,14 +251,12 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
                 if _es_coincidencia_historial(art, historial_hashes, historial_por_ancla):
                     continue
 
-                if not _es_coincidencia_indice_repeticion(
-                    art,
-                    articulos_vistos_hashes,
-                    articulos_vistos_por_ancla,
-                    max_candidatos=30,
-                ):
-                    _agregar_articulo_a_indice(art, articulos_vistos_hashes, articulos_vistos_por_ancla)
-                    nuevos.append(art)
+                _anotar_exclusividad(
+                    art, LISTA_NEGRA_MEDIOS_POR_ANCLA, frecuencia_negra, len(LISTA_NEGRA_MEDIOS)
+                )
+                art["medios"] = {_nombre_medio(art)}
+                _agregar_articulo_a_indice(art, articulos_vistos_hashes, articulos_vistos_por_ancla)
+                nuevos.append(art)
 
             todas.extend(nuevos)
             conteo_fuentes[nombre] = len(nuevos)

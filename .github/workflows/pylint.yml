@@ -25,7 +25,10 @@ jobs:
     - name: Verificar que la app carga correctamente
       run: |
         python -c "
-        from buscador_noticias import buscar_noticias, GeneradorExcelIDEAS, CATEGORIAS_GUI, MAPA_CATEGORIAS, FUENTES_RSS
+        from core.search import buscar_noticias_async
+        from core.excel_exporter import GeneradorExcelIDEAS
+        from core.filters import CATEGORIAS_GUI, MAPA_CATEGORIAS
+        from core.config import FUENTES_RSS
         print(f'✅ Motor cargado: {len(FUENTES_RSS)} feeds, {len(CATEGORIAS_GUI)} categorías')
         print(f'✅ Dominios permitidos cargados correctamente')
         "

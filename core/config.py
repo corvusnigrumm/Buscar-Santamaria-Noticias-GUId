@@ -17,9 +17,9 @@ HEADERS = {
 # ═══════════════════════════════════════════════════════════════
 FUENTES_RSS = [
     # ── TENDENCIAS (prioridad alta) ─────────────────────────────
-    {"nombre": "Digital Trends Español", "url": "https://es.digitaltrends.com/feed/", "categorias": ["tendencias", "tecnologia"], "tipo": "nacional"},
+    {"nombre": "Digital Trends Español", "url": "https://news.google.com/rss/search?q=site:es.digitaltrends.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias", "tecnologia"], "tipo": "nacional"},
     {"nombre": "Revista PYM", "url": "https://news.google.com/rss/search?q=site:revistapym.com.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias", "negocios", "cultura"], "tipo": "nacional"},
-    {"nombre": "Cultura Colectiva", "url": "https://news.culturacolectiva.com/feed/", "categorias": ["tendencias", "cultura", "vida"], "tipo": "mundo"},
+    {"nombre": "Cultura Colectiva", "url": "https://news.google.com/rss/search?q=site:culturacolectiva.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias", "cultura", "vida"], "tipo": "mundo"},
     {"nombre": "El País — Tendencias", "url": "https://news.google.com/rss/search?q=site:elpais.com+tendencias&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias", "vida", "cultura"], "tipo": "mundo"},
     {"nombre": "GNews — Ciencia y Salud", "url": "https://news.google.com/rss/search?q=ciencia+tecnologia+salud&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias", "tecnologia", "salud"], "tipo": "mundo"},
     {"nombre": "Google News — Tendencias", "url": "https://news.google.com/rss/search?q=tendencias+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tendencias"], "tipo": "nacional"},
@@ -31,7 +31,6 @@ FUENTES_RSS = [
     {"nombre": "Valora Analitik", "url": "https://www.valoraanalitik.com/feed/", "categorias": ["economia", "finanzas", "negocios"], "tipo": "nacional"},
     {"nombre": "Forbes Colombia", "url": "https://forbes.co/seccion/economia-y-finanzas/", "categorias": ["economia", "finanzas", "negocios"], "tipo": "nacional"},
     {"nombre": "La Nota Económica", "url": "https://lanotaeconomica.com.co/feed/", "categorias": ["economia", "negocios", "mis finanzas", "finanzas"], "tipo": "nacional"},
-    {"nombre": "Mis Finanzas Personales", "url": "https://misfinanzaspersonales.co/feed/", "categorias": ["finanzas", "mis finanzas", "economia"], "tipo": "nacional"},
     {"nombre": "Bloomberg Línea", "url": "https://news.google.com/rss/search?q=site:bloomberglinea.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["finanzas", "economia", "negocios", "mundo"], "tipo": "mundo"},
     {"nombre": "Google News — Finanzas CO", "url": "https://news.google.com/rss/search?q=finanzas+personales+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["finanzas", "mis finanzas"], "tipo": "nacional"},
     {"nombre": "Google News — Ahorro y Bolsillo", "url": "https://news.google.com/rss/search?q=(ahorro+OR+presupuesto+OR+tarjeta+de+credito+OR+subsidio)+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["finanzas", "mis finanzas"], "tipo": "nacional"},
@@ -41,7 +40,7 @@ FUENTES_RSS = [
     {"nombre": "Agronegocios", "url": "https://www.agronegocios.co/rss/", "categorias": ["economia", "negocios"], "tipo": "nacional"},
     {"nombre": "FMI — Artículos", "url": "https://news.google.com/rss/search?q=site:imf.org/es+economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "mundo", "finanzas"], "tipo": "mundo"},
     {"nombre": "Banco Mundial — LAC", "url": "https://news.google.com/rss/search?q=site:bancomundial.org+economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "mundo"], "tipo": "mundo"},
-    {"nombre": "BID — Mejorando Vidas", "url": "https://blogs.iadb.org/feed/", "categorias": ["economia", "mundo"], "tipo": "mundo"},
+    {"nombre": "BID — Mejorando Vidas", "url": "https://news.google.com/rss/search?q=site:blogs.iadb.org&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "mundo"], "tipo": "mundo"},
     {"nombre": "Google News — Economía", "url": "https://news.google.com/rss/search?q=economia+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia"], "tipo": "nacional"},
 
     # ── GENERAL / COLOMBIA ──────────────────────────────────────
@@ -55,7 +54,6 @@ FUENTES_RSS = [
 
     # ── MUNDO ───────────────────────────────────────────────────
     {"nombre": "BBC Mundo", "url": "https://feeds.bbci.co.uk/mundo/rss.xml", "categorias": ["general", "mundo", "politica", "cultura", "tecnologia", "deportes", "salud", "vida"], "tipo": "mundo"},
-    {"nombre": "CNN Español", "url": "https://news.google.com/rss/search?q=site:cnnespanol.cnn.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "tecnologia", "deportes", "salud", "vida"], "tipo": "mundo"},
     {"nombre": "El País América", "url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", "categorias": ["general", "mundo", "politica", "cultura"], "tipo": "mundo"},
     {"nombre": "DW Español", "url": "https://rss.dw.com/xml/rss-sp-all", "categorias": ["mundo", "politica", "economia", "medio ambiente"], "tipo": "mundo"},
     {"nombre": "France 24 Español", "url": "https://www.france24.com/es/rss", "categorias": ["mundo", "politica"], "tipo": "mundo"},
@@ -66,26 +64,41 @@ FUENTES_RSS = [
     {"nombre": "TransMilenio Oficial", "url": "https://news.google.com/rss/search?q=site:transmilenio.gov.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["transporte", "bogota", "general"], "tipo": "nacional"},
     {"nombre": "MinAmbiente", "url": "https://news.google.com/rss/search?q=site:minambiente.gov.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["medio ambiente", "general", "colombia"], "tipo": "nacional"},
     {"nombre": "ICETEX Prensa", "url": "https://news.google.com/rss/search?q=site:icetex.gov.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "empleo", "colombia"], "tipo": "nacional"},
-    {"nombre": "Caracol Radio", "url": "https://news.google.com/rss/search?q=site:caracol.com.co&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "economia", "colombia", "politica"], "tipo": "nacional"},
-    {"nombre": "Blu Radio", "url": "https://news.google.com/rss/search?q=site:bluradio.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "empleo", "economia", "colombia"], "tipo": "nacional"},
     {"nombre": "Colombia.com", "url": "https://news.google.com/rss/search?q=site:colombia.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "colombia", "vida", "deportes"], "tipo": "nacional"},
     {"nombre": "AS Colombia", "url": "https://news.google.com/rss/search?q=site:colombia.as.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["deportes", "general"], "tipo": "nacional"},
     {"nombre": "El Colombiano — Cultura", "url": "https://www.elcolombiano.com/rss/cultura.xml", "categorias": ["cultura", "vida"], "tipo": "nacional"},
-    {"nombre": "El Colombiano — Salud", "url": "https://www.elcolombiano.com/rss/salud.xml", "categorias": ["salud", "vida"], "tipo": "nacional"},
+    {"nombre": "El Colombiano — Salud", "url": "https://news.google.com/rss/search?q=site:elcolombiano.com+salud&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida"], "tipo": "nacional"},
     {"nombre": "La FM Economía", "url": "https://news.google.com/rss/search?q=site:lafm.com.co+economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "finanzas"], "tipo": "nacional"},
+    {"nombre": "Cambio Colombia — Economía", "url": "https://news.google.com/rss/search?q=site:cambiocolombia.com/economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "finanzas", "negocios"], "tipo": "nacional"},
+    {"nombre": "Noticias RCN — Economía", "url": "https://news.google.com/rss/search?q=site:noticiasrcn.com/economia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "finanzas", "mis finanzas", "empleo"], "tipo": "nacional"},
+    {"nombre": "Noticias RCN — Salud y Bienestar", "url": "https://news.google.com/rss/search?q=site:noticiasrcn.com/salud-y-bienestar&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida"], "tipo": "nacional"},
     {"nombre": "Chica Noticias Salud", "url": "https://news.google.com/rss/search?q=site:chicanoticias.com+salud&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["salud", "vida", "tendencias"], "tipo": "nacional"},
     {"nombre": "Aviación Line Colombia", "url": "https://news.google.com/rss/search?q=site:aviacionline.com+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["economia", "transporte", "negocios"], "tipo": "nacional"},
 
     # ── NUEVAS FUENTES (INTERNACIONAL / CIENCIA / OTROS) ────────
-    {"nombre": "CNN Español RSS", "url": "https://cnnespanol.cnn.com/feed/", "categorias": ["general", "mundo", "politica", "tecnologia", "salud"], "tipo": "mundo"},
     {"nombre": "National Geographic LA", "url": "https://news.google.com/rss/search?q=site:nationalgeographicla.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["medio ambiente", "salud", "tendencias", "cultura"], "tipo": "mundo"},
     {"nombre": "Xataka", "url": "https://www.xataka.com/feedburner.xml", "categorias": ["tecnologia", "tendencias"], "tipo": "mundo"},
-    {"nombre": "Agencia SINC", "url": "https://www.agenciasinc.es/feed", "categorias": ["tecnologia", "salud", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "Agencia SINC", "url": "https://news.google.com/rss/search?q=site:agenciasinc.es&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tecnologia", "salud", "tendencias", "medio ambiente"], "tipo": "mundo"},
     {"nombre": "El Nacional Venezuela", "url": "https://news.google.com/rss/search?q=site:elnacional.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["mundo", "politica"], "tipo": "mundo"},
     {"nombre": "El País América Colombia", "url": "https://news.google.com/rss/search?q=site:elpais.com+colombia&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "cultura"], "tipo": "mundo"},
     {"nombre": "El Mueble", "url": "https://news.google.com/rss/search?q=site:elmueble.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["vida", "tendencias"], "tipo": "mundo"},
     {"nombre": "Smithsonian Español", "url": "https://news.google.com/rss/search?q=site:smithsonianmag.com+español&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["cultura", "tendencias", "tecnologia", "medio ambiente"], "tipo": "mundo"},
     {"nombre": "Science Focus Español", "url": "https://news.google.com/rss/search?q=site:sciencefocus.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["tecnologia", "salud", "tendencias", "medio ambiente"], "tipo": "mundo"},
+
+    # ── SITEMAPS DE NOTICIAS (todo lo publicado en ~48 h, directo del medio) ──
+    {"nombre": "Noticias Caracol", "url": "https://www.noticiascaracol.com/news-sitemap-latest.xml", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "Noticias RCN", "url": "https://www.noticiasrcn.com/sitemapnews", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "Caracol Radio", "url": "https://caracol.com.co/arc/outboundfeeds/news-sitemap/latest/?outputType=xml", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "Blu Radio", "url": "https://www.bluradio.com/news-sitemap-latest.xml", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "La FM", "url": "https://www.lafm.com.co/sitemapnews", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "El Espectador", "url": "https://www.elespectador.com/arc/outboundfeeds/news-sitemap/?outputType=xml", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "Pulzo", "url": "https://www.pulzo.com/rss/new/news/nacion.xml", "categorias": ["general", "colombia", "politica", "economia", "finanzas", "mis finanzas", "negocios", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "empleo", "transporte", "medio ambiente"], "tipo": "nacional"},
+    {"nombre": "CNN Español", "url": "https://cnnespanol.cnn.com/sitemap/news.xml", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "Euronews Español", "url": "https://news.google.com/rss/search?q=site:es.euronews.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "Infobae América", "url": "https://www.infobae.com/arc/outboundfeeds/news-sitemap2/category/america/", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "EFE", "url": "https://news.google.com/rss/search?q=site:efe.com&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "New York Times Español", "url": "https://news.google.com/rss/search?q=site:nytimes.com/es&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
+    {"nombre": "AP Noticias", "url": "https://news.google.com/rss/search?q=site:apnews.com+noticias&hl=es-419&gl=CO&ceid=CO:es-419", "categorias": ["general", "mundo", "politica", "economia", "deportes", "tecnologia", "cultura", "salud", "vida", "tendencias", "medio ambiente"], "tipo": "mundo"},
 ]
 
 DOMINIOS_ARGENTINA = [
@@ -111,19 +124,29 @@ DOMINIOS_BLOQUEADOS = [
 MEDIOS_PROHIBIDOS = {
     "el_tiempo": {
         "label": "El Tiempo",
-        "lista_negra_url": "https://www.eltiempo.com/rss",
+        "lista_negra_urls": ["https://www.eltiempo.com/sitemap-google-news.xml"] + [
+            f"https://www.eltiempo.com/rss/{s}.xml" for s in (
+                "economia", "colombia", "bogota", "politica", "justicia", "mundo",
+                "deportes", "cultura", "tecnosfera", "vida", "salud",
+            )
+        ],
         "dominios": ["eltiempo.com", "m.eltiempo.com", "amp.eltiempo.com"],
         "signatures": ["casa editorial el tiempo", "el tiempo play"],
     },
     "portafolio": {
         "label": "Portafolio",
-        "lista_negra_url": "https://www.portafolio.co/rss",
+        "lista_negra_urls": ["https://www.portafolio.co/sitemap-google-news.xml"] + [
+            f"https://www.portafolio.co/rss/{s}.xml" for s in (
+                "economia", "negocios", "internacional", "mis-finanzas", "tendencias", "innovacion",
+                "energia",
+            )
+        ],
         "dominios": ["portafolio.co", "blogs.portafolio.co"],
         "signatures": ["portafolio digital", "suscribete a portafolio"],
     },
     "el_cronista": {
         "label": "El Cronista",
-        "lista_negra_url": "https://www.cronista.com/rss",
+        "lista_negra_urls": ["https://www.cronista.com/files/rss/news.xml"],
         "dominios": ["cronista.com", "www.cronista.com", "m.cronista.com",
                      "amp.cronista.com", "colombia.cronista.com"],
         "source_aliases": ["el cronista", "cronista", "cronista comercial"],
@@ -148,6 +171,7 @@ CATEGORIAS_RELACIONADAS = {
 }
 
 MARCADORES_COLOMBIA = ("colombia", "colombiano", "bogota", "medellin", "cali", "barranquilla", "dian", "minsalud")
+MARCADORES_FUENTE_LOCAL = {"colombia", "bogota", "medellin", "antioquia", "barranquilla", "cali"}
 MARCADORES_EXTRANJERO = ("estados unidos", "ee uu", "mexico", "argentina", "españa", "china")
 
 PALABRAS_RUIDO_GENERAL = ("partido", "liga", "vs ", "previa", "marcador", "gol", "penal", "captur", "asesin")
@@ -196,6 +220,12 @@ def cargar_dominios_permitidos():
         dominios.remove("news.google.com")
 
     dominios.update(DOMINIOS_ARGENTINA_PERMITIDOS)
+
+    # Una fuente configurada aquí siempre está permitida, aunque falte en el Excel
+    dominios.update(
+        _normalize_domain(f["url"]) for f in FUENTES_RSS
+        if "news.google.com" not in f["url"]
+    )
 
     return dominios
 

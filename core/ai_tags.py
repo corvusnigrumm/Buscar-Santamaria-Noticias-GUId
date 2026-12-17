@@ -31,6 +31,28 @@ def _guardar_cache():
     except Exception as e:
         log.warning(f"[Groq AI] Error guardando caché de tags: {e}")
 
+def _puntaje(valor) -> int:
+    """Convierte lo que devuelva la IA ("85", 85.0, "alto", None) en un entero 0-100."""
+    try:
+        return max(0, min(100, int(float(valor))))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _aplicar_datos_ia(art: dict, datos: dict) -> None:
+    """Copia al artículo los campos de la IA con tipos garantizados."""
+    tags = datos.get("tags") or []
+    if isinstance(tags, str):
+        tags = tags.split(",")
+    elif not isinstance(tags, list):
+        tags = []
+    art["tags"] = [str(t).strip() for t in tags if t is not None and str(t).strip()]
+    art["trend_score"] = _puntaje(datos.get("trend_score"))
+    art["visibility_score"] = _puntaje(datos.get("visibility_score"))
+    for campo in ("trend_reason", "seo_angle", "target_audience"):
+        art[campo] = str(datos.get(campo) or "")
+
+
 def _hash_articulo(titulo: str, url: str) -> str:
     clave = f"{titulo.strip().lower()}|{url.strip().lower()}"
     return hashlib.md5(clave.encode("utf-8")).hexdigest()
@@ -92,7 +114,7 @@ def _clasificar_intencion_busqueda(texto_ref: str, categoria: str, keyword_princ
     keyword_l = (keyword_principal or "").lower()
 
     patrones_navegacional = (
-        "tn", "tn argentina", "semana", "infobae", "el colombiano", "el heraldo",
+        "tn", "tn argentina", "revista semana", "infobae", "el colombiano", "el heraldo",
         "forbes", "valora analitik", "la republica",
     )
     patrones_transaccional = (
@@ -108,16 +130,19 @@ def _clasificar_intencion_busqueda(texto_ref: str, categoria: str, keyword_princ
         "tips", "beneficios", "errores comunes", "claves", "tutorial",
     )
 
-    if any(p in texto for p in patrones_transaccional):
+    def contiene(donde, patrones):
+        return any(re.search(rf"\b{re.escape(p)}\b", donde) for p in patrones)
+
+    if contiene(texto, patrones_transaccional):
         return "transaccional", "Hay verbos de accion o conversion"
-    if any(p in texto for p in patrones_comercial):
+    if contiene(texto, patrones_comercial):
         return "comercial", "Predomina comparacion o evaluacion"
-    if any(p in texto for p in patrones_informacional):
+    if contiene(texto, patrones_informacional):
         return "informacional", "Predomina busqueda de explicacion o ayuda"
 
-    if keyword_l and any(marca in keyword_l for marca in patrones_navegacional):
+    if contiene(keyword_l, patrones_navegacional):
         return "navegacional", "La keyword principal parece de marca o medio"
-    if any(p in texto for p in patrones_navegacional):
+    if contiene(texto, patrones_navegacional):
         return "navegacional", "Se detectan marcas o medios concretos"
 
     if categoria_l in {"finanzas", "mis finanzas", "economia"} and any(
@@ -136,7 +161,7 @@ def enriquecer_metadatos_seo(articulo: dict) -> dict:
     resumen = (art.get("resumen") or "").strip()
     categoria = (art.get("categoria") or "General").strip()
     tags = art.get("tags", []) or []
-    trend_score = int(art.get("trend_score", 0) or 0)
+    trend_score = _puntaje(art.get("trend_score"))
 
     keywords = _keywords_desde_articulo({**art, "tags": tags})
     keyword_principal = keywords[0] if keywords else categoria.title()
@@ -187,7 +212,10 @@ def enriquecer_metadatos_seo(articulo: dict) -> dict:
 
     art["focus_keywords"] = keywords
     art["seo_title"] = seo_title
-    art["seo_slug"] = _slugify(keyword_principal or titulo or categoria)
+    titulo_slug = titulo
+    if "news.google.com" in (art.get("url") or ""):
+        titulo_slug = re.sub(r"\s+-\s+[^-]{2,60}$", "", titulo)  # Google añade " - Medio"
+    art["seo_slug"] = _slugify(titulo_slug or keyword_principal or categoria)
     art["meta_description"] = meta_description
     art["seo_angle"] = angle
     art["search_intent"] = search_intent
@@ -207,15 +235,6 @@ class GeminiTagService:
         self.api_key = api_key or os.environ.get("GROQ_API_KEY", "")
         self.client = None
         self._disponible = False
-
-        # Intentar leer desde Streamlit secrets (para Streamlit Cloud)
-        if not self.api_key:
-            try:
-                import streamlit as st
-                if "GROQ_API_KEY" in st.secrets:
-                    self.api_key = st.secrets["GROQ_API_KEY"]
-            except Exception as e:
-                log.warning(f"No se pudieron leer Streamlit secrets: {e}")
 
         if not self.api_key:
             log.warning("[Groq AI] No se encontró GROQ_API_KEY. Tags deshabilitados.")
@@ -299,12 +318,7 @@ Formato exacto:
             h = _hash_articulo(art.get("titulo", ""), art.get("url", ""))
             if h in _cache:
                 cached = _cache[h]
-                art["tags"] = cached.get("tags", [])
-                art["trend_score"] = cached.get("trend_score", 0)
-                art["trend_reason"] = cached.get("trend_reason", "")
-                art["seo_angle"] = cached.get("seo_angle", "")
-                art["visibility_score"] = cached.get("visibility_score", 0)
-                art["target_audience"] = cached.get("target_audience", "")
+                _aplicar_datos_ia(art, cached)
                 art.update(enriquecer_metadatos_seo(art))
                 procesados += 1
             else:
@@ -331,18 +345,15 @@ Formato exacto:
 
             if resultados and isinstance(resultados, list):
                 for item in resultados:
-                    idx_local = item.get("id", -1)
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        idx_local = int(item.get("id", -1))
+                    except (TypeError, ValueError):
+                        continue
                     if 0 <= idx_local < len(batch):
                         art = batch[idx_local]
-                        art["tags"] = item.get("tags", [])
-                        art["trend_score"] = item.get("trend_score", 0)
-                        art["trend_reason"] = item.get("trend_reason", "")
-                        art["seo_angle"] = item.get("seo_angle", "")
-                        try:
-                            art["visibility_score"] = int(item.get("visibility_score", 0))
-                        except (ValueError, TypeError):
-                            art["visibility_score"] = 0
-                        art["target_audience"] = item.get("target_audience", "")
+                        _aplicar_datos_ia(art, item)
                         art.update(enriquecer_metadatos_seo(art))
 
                         h = _hash_articulo(art.get("titulo", ""), art.get("url", ""))

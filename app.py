@@ -15,9 +15,15 @@ load_dotenv()
 
 # ── Cargar logo (ícono blindado) ───────────────────────────────
 _LOGO_PATH = Path(__file__).parent / "blindado_logo.png"
+@st.cache_data
 def _logo_b64():
-    with open(_LOGO_PATH, "rb") as f:
-        return base64.b64encode(f.read()).decode()
+    # Se muestra a 64-80 px: enviar el original de 2 MB en cada clic haría lenta la web
+    from PIL import Image
+    img = Image.open(_LOGO_PATH)
+    img.thumbnail((160, 160))
+    salida = io.BytesIO()
+    img.save(salida, "PNG")
+    return base64.b64encode(salida.getvalue()).decode()
 
 try:
     from PIL import Image as _PILImage
@@ -456,9 +462,9 @@ with st.sidebar:
 
     st.markdown("<br>", unsafe_allow_html=True)
     if st.button("🧹 Borrar Caché de Hoy", use_container_width=True, help="Elimina del historial SOLO las noticias descargadas hoy, para volver a buscarlas sin revivir las viejas."):
-        from core.db import DBManager
+        from core.filters import limpiar_historial_hoy
         try:
-            borrados = DBManager.limpiar_cache_hoy()
+            borrados = limpiar_historial_hoy()
             st.toast(f"✅ Se borraron {borrados} artículos del historial de hoy.")
         except Exception as e:
             st.error(f"Error al limpiar caché: {e}")
@@ -499,7 +505,7 @@ with st.sidebar:
             from core.ai_tags import GeminiTagService
             _svc = GeminiTagService()
             if not _svc.disponible:
-                st.error("⚠️ La IA está desactivada. Revisa que exista GROQ_API_KEY en Streamlit Cloud (Settings -> Secrets) o instala 'groq'.")
+                st.error("⚠️ La IA está desactivada. Revisa que exista GROQ_API_KEY en Render (Environment) o en tu archivo .env.")
         except Exception as e:
             st.error(f"⚠️ Error cargando motor IA: {e}")
 
@@ -577,11 +583,10 @@ with col_main:
         if not categorias_seleccionadas_gui:
             st.warning("⚠️ Debes seleccionar al menos una categoría en la barra lateral.")
         else:
-            cats_internas = set()
+            cats_internas_list = []
             for cat_gui in categorias_seleccionadas_gui:
                 for c in MAPA_CATEGORIAS.get(cat_gui, [cat_gui.lower()]):
-                    cats_internas.add(c)
-            cats_internas_list = list(cats_internas)
+                    cats_internas_list.append(c)
 
             with st.spinner("🔍 Motor activo — extrayendo y verificando noticias en tiempo real..."):
                 sys_stdout_backup = sys.stdout
@@ -672,6 +677,8 @@ if 'resultado_busqueda' in st.session_state:
                 "Categoría": art.get("categoria", ""),
                 "Fuente": art.get("fuente", ""),
                 "Título": art.get("titulo", ""),
+                "Exclusividad": art.get("exclusividad", ""),
+                "Nº medios": len(art.get("medios", ())),
                 "URL": art.get("url", ""),
             }
             # Agregar columnas de Groq si están disponibles

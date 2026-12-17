@@ -39,6 +39,17 @@ class GeneradorExcelIDEAS:
         ws_res.sheet_properties.tabColor = self.NEGRO
         self._hoja_resumen(ws_res, por_cat, cats_ord)
 
+        oportunidades = sorted(
+            (a for a in self.articulos
+             if len(a.get("medios", ())) >= 2 and a.get("exclusividad") in ("ALTA", "MEDIA")),
+            key=lambda a: (len(a["medios"]), a["fecha_dt"]),
+            reverse=True,
+        )
+        if oportunidades:
+            ws = self.wb.create_sheet(title="OPORTUNIDADES")
+            ws.sheet_properties.tabColor = "00CC66"
+            self._hoja_datos(ws, oportunidades[:150], ordenar=False)
+
         for i, cat in enumerate(cats_ord):
             nombre_hoja = cat[:31]
             ws = self.wb.create_sheet(title=nombre_hoja)
@@ -100,7 +111,7 @@ class GeneradorExcelIDEAS:
         ws.column_dimensions["B"].width = 15
         ws.freeze_panes = "A2"
 
-    def _hoja_datos(self, ws, articulos):
+    def _hoja_datos(self, ws, articulos, ordenar=True):
         headers = [
             ("FUENTE", "FF4444"),
             ("TITULO", "FFD700"),
@@ -118,6 +129,10 @@ class GeneradorExcelIDEAS:
             ("RAZON INTENCION", "44FF88"),
             ("SCORE VISIBILIDAD", "FF9900"),
             ("AUDIENCIA", "0099FF"),
+            ("EXCLUSIVIDAD", "00CC66"),
+            ("Nº MEDIOS", "FFD700"),
+            ("MEDIOS QUE LA TIENEN", "00CCCC"),
+            ("NOTA MÁS PARECIDA EN MEDIOS BLOQUEADOS", "FF4444"),
         ]
         for ci, (h, c) in enumerate(headers, 1):
             cell = ws.cell(row=1, column=ci, value=h)
@@ -145,7 +160,7 @@ class GeneradorExcelIDEAS:
         font_medio = Font(name=self.FONT_NAME, size=10, bold=True, color="9C6500")
         font_bajo = Font(name=self.FONT_NAME, size=10, bold=True, color="9C0006")
 
-        arts = sorted(
+        arts = articulos if not ordenar else sorted(
             articulos,
             key=lambda a: a.get("fecha_dt") or datetime.min.replace(tzinfo=timezone.utc),
             reverse=True,
@@ -275,6 +290,15 @@ class GeneradorExcelIDEAS:
             c.fill = fill
             c.border = borde
 
+            medios = sorted(art.get("medios", ()))
+            extras = (art.get("exclusividad", ""), len(medios), ", ".join(medios), art.get("nota_parecida", ""))
+            for col, valor in enumerate(extras, 17):
+                c = ws.cell(row=row, column=col, value=valor)
+                c.font = Font(name=self.FONT_NAME, size=9, bold=col <= 18, color="333333")
+                c.alignment = al if col > 18 else Alignment(horizontal="center", vertical="center")
+                c.fill = fill
+                c.border = borde
+
             ws.row_dimensions[row].height = 22
 
         widths = {
@@ -294,13 +318,17 @@ class GeneradorExcelIDEAS:
             "N": 32,
             "O": 16,
             "P": 25,
+            "Q": 16,
+            "R": 12,
+            "S": 40,
+            "T": 55,
         }
         for col, width in widths.items():
             ws.column_dimensions[col].width = width
 
         uf = len(arts) + 1
         if uf > 1:
-            ws.auto_filter.ref = f"A1:P{uf}"
+            ws.auto_filter.ref = f"A1:T{uf}"
         ws.freeze_panes = "A2"
 
     def _aplicar_score(

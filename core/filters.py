@@ -12,13 +12,16 @@ from queue import Queue
 import html
 import os
 import json
+import math
 import subprocess
 import re
 import unicodedata
 import hashlib
 import urllib.parse
+import urllib.request
 from core.config import *
 from core.config import _normalize_domain
+from datetime import datetime
 from difflib import SequenceMatcher
 import sys
 from core.logger import logger as log
@@ -54,6 +57,22 @@ HISTORIAL_MEDIOS_PROHIBIDOS_PATH = os.path.join(DATA_APP_DIR, "historial_medios_
 MAX_HISTORIAL_ARTICULOS = 4000
 MAX_HISTORIAL_MEDIOS_PROHIBIDOS = 12000
 
+# Validación opcional con Ollama local (solo casos dudosos de la lista negra)
+OLLAMA_SIMILITUD_CACHE_PATH = os.path.join(DATA_APP_DIR, "ollama_similitud_cache.json")
+OLLAMA_SIMILITUD_CACHE = None
+OLLAMA_CLI_PATH = None
+OLLAMA_TIMEOUT_SEGUNDOS = 12
+OLLAMA_VALIDACIONES_RESTANTES = 0
+CONTENIDO_PROFUNDO_MAX_CHARS = 1400
+CONTENIDO_ARTICULOS_CACHE = {}
+CONTENIDO_ARTICULOS_LOCK = threading.Lock()
+
+
+def _reiniciar_validaciones_ollama(maximo):
+    global OLLAMA_VALIDACIONES_RESTANTES
+    OLLAMA_VALIDACIONES_RESTANTES = maximo
+
+
 def _expandir_categorias_solicitadas(categorias):
     if not categorias:
         return set()
@@ -61,6 +80,17 @@ def _expandir_categorias_solicitadas(categorias):
     for cat in list(expandidas):
         expandidas.update(CATEGORIAS_RELACIONADAS.get(cat, set()))
     return expandidas
+
+
+# Sin reglas de palabras: aceptan cualquier nota de su fuente, así que van al final
+CATEGORIAS_GENERICAS = ("bogota", "colombia", "mundo", "general")
+
+
+def _ordenar_categorias(categorias):
+    """Orden estable y sin repetidos: primero las específicas, al final las genéricas."""
+    unicas = list(dict.fromkeys(c.lower() for c in categorias or []))
+    especificas = [c for c in unicas if c not in CATEGORIAS_GENERICAS]
+    return especificas + [c for c in CATEGORIAS_GENERICAS if c in unicas]
 
 
 def _resolver_categoria_solicitada(categorias_fuente, categorias_solicitadas):
@@ -162,6 +192,23 @@ CATEGORIA_REGLAS = {
                     "hoja de vida", "entrevista"),
         "exclude": PALABRAS_RUIDO_GENERAL,
     },
+    "politica": {
+        "include": ("politica", "politico", "politicos", "presidente", "presidencia", "presidencial", "congreso",
+                    "senado", "senador", "senadora", "senadores", "camara de representantes", "representante",
+                    "ministro", "ministra", "ministerio", "gobierno", "alcalde", "alcaldesa", "gobernador",
+                    "gobernadora", "elecciones", "electoral", "candidato", "candidata", "candidatos", "votacion",
+                    "reforma", "decreto", "partido politico", "oposicion", "canciller", "cancilleria",
+                    "diplomatico", "diplomatica", "petro"),
+        "exclude": ("futbol", "gol", "goles", "liga", "marcador", "campeonato"),
+    },
+    "deportes": {
+        "include": ("deporte", "deportes", "deportivo", "deportiva", "futbol", "futbolista", "gol", "goles", "liga",
+                    "copa", "mundial", "seleccion colombia", "libertadores", "sudamericana", "champions",
+                    "campeon", "campeonato", "torneo", "jugador", "jugadores", "delantero", "entrenador",
+                    "ciclismo", "ciclista", "tenis", "tenista", "atletismo", "baloncesto", "nba", "formula 1",
+                    "olimpicos", "estadio", "fichaje", "marcador"),
+        "exclude": ("dolar", "inflacion", "senado", "elecciones"),
+    },
     "transporte": {
         "include": ("transporte", "transmilenio", "movilidad", "vuelo", "vuelos", "aerolinea", "aerolineas",
                     "pasajes", "rutas", "trafico", "peaje", "peajes", "carretera", "vias", "metro"),
@@ -245,13 +292,18 @@ def _articulo_cumple_filtro_mundo(articulo):
     )
 
 
+# Patrones que son raíces: "captur" debe detectar "capturan", "capturado", etc.
+RAICES_PATRONES = {"captur", "asesin", "cesant", "famos"}
+
+
 def _texto_contiene_patron(texto, patron):
     patron = _texto_categoria_norm(patron)
     if not patron:
         return False
     if " " in patron:
         return patron in texto
-    return re.search(r"\b" + re.escape(patron) + r"\b", texto) is not None
+    fin = "" if patron in RAICES_PATRONES else r"\b"
+    return re.search(r"\b" + re.escape(patron) + fin, texto) is not None
 
 
 def _articulo_coincide_categoria(categoria, titulo="", resumen="", fuente="", categorias_fuente=None):
@@ -464,10 +516,11 @@ def _construir_huella_repeticion(titulo, resumen, url=""):
 
 def _registro_historial_desde_articulo(articulo):
     return {
+        "registrado": articulo.get("registrado") or datetime.now(ZONA_COLOMBIA).strftime("%Y-%m-%d"),
         "titulo": articulo.get("titulo", ""),
         "fuente": articulo.get("fuente", ""),
         "url": articulo.get("url", ""),
-        "fecha": articulo.get("fecha_str", ""),
+        "fecha": articulo.get("fecha_str") or articulo.get("fecha", ""),
         "t_norm": articulo.get("t_norm", ""),
         "texto_repeticion": articulo.get("texto_repeticion", ""),
         "hash_repeticion": articulo.get("hash_repeticion", ""),
@@ -541,6 +594,16 @@ def _guardar_historial_articulos(historial):
         log.warning(f"No se pudo guardar historial de articulos: {exc}")
 
 
+def limpiar_historial_hoy():
+    """Olvida las noticias entregadas hoy (hora de Colombia). Devuelve cuántas borró."""
+    hoy = datetime.now(ZONA_COLOMBIA).strftime("%Y-%m-%d")
+    historial = _cargar_historial_articulos()
+    restantes = [item for item in historial if item.get("registrado") != hoy]
+    if len(restantes) != len(historial):
+        _guardar_historial_articulos(restantes)
+    return len(historial) - len(restantes)
+
+
 def _guardar_historial_medios_prohibidos(historial):
     try:
         serializable = []
@@ -599,6 +662,85 @@ def _obtener_candidatos_repeticion(articulo, por_ancla, max_candidatos=80):
             if len(candidatos) >= max_candidatos:
                 return list(candidatos.values())
     return list(candidatos.values())
+
+
+def _candidatos_mas_parecidos(articulo, por_ancla, maximo):
+    """Candidatos ordenados por palabras compartidas, no por orden de llegada."""
+    tokens = articulo.get("tokens_repeticion", set())
+    candidatos = _obtener_candidatos_repeticion(articulo, por_ancla, max_candidatos=1500)
+    puntuados = [(len(tokens.intersection(r.get("tokens_repeticion", ()))), r) for r in candidatos]
+    puntuados = [p for p in puntuados if p[0] >= 2]  # con una sola palabra común no hay repetición
+    puntuados.sort(key=lambda p: p[0], reverse=True)
+    return [r for _, r in puntuados[:maximo]]
+
+
+def _buscar_repeticion(articulo, por_ancla, maximo=20):
+    """Devuelve la noticia ya aceptada que cuenta lo mismo, o None."""
+    for referencia in _candidatos_mas_parecidos(articulo, por_ancla, maximo):
+        if _es_articulo_muy_parecido(articulo, referencia):
+            return referencia
+    return None
+
+
+# El mismo medio aparece con varios nombres; sin unificarlos la cobertura contaría doble
+ALIAS_MEDIOS = {
+    "agencia de noticias": "EFE", "efe noticias": "EFE", "agencia efe": "EFE",
+    "infobae colombia": "Infobae", "infobae america": "Infobae",
+    "revista semana": "Semana", "semana com": "Semana",
+    "el pais": "El País", "el pais america": "El País", "el pais america colombia": "El País",
+    "cnn en espanol": "CNN Español", "cnn": "CNN Español",
+    "bluradio": "Blu Radio", "blu radio colombia": "Blu Radio",
+    "caracol radio colombia": "Caracol Radio", "la fm colombia": "La FM",
+    "dw": "DW Español", "dw com": "DW Español", "euronews": "Euronews Español",
+    "diario la republica": "La República", "larepublica co": "La República",
+}
+
+
+def _nombre_medio(articulo):
+    """Medio real: en Google News va al final del título (" - Medio")."""
+    nombre = articulo.get("fuente", "").split(" — ")[0].strip()
+    if "news.google.com" in articulo.get("url", ""):
+        partes = articulo.get("titulo", "").rsplit(" - ", 1)
+        if len(partes) == 2 and partes[1].strip():
+            nombre = partes[1].strip()
+    return ALIAS_MEDIOS.get(_texto_categoria_norm(nombre), nombre)
+
+
+def _frecuencia_tokens(articulos):
+    """En cuántas notas sale cada palabra: las raras identifican un tema, las comunes no."""
+    frecuencia = {}
+    for item in articulos:
+        for token in item.get("tokens_repeticion", ()):
+            frecuencia[token] = frecuencia.get(token, 0) + 1
+    return frecuencia
+
+
+def _anotar_exclusividad(articulo, lista_negra_por_ancla, frecuencia, total):
+    """Etiqueta la nota según cuánto de su titular aparece ya en un medio bloqueado."""
+    titulo = articulo.get("titulo", "")
+    if "news.google.com" in articulo.get("url", ""):
+        titulo = titulo.rsplit(" - ", 1)[0]
+    tokens = _extraer_tokens_repeticion(titulo)
+
+    def peso(grupo):
+        return sum(math.log((total + 1) / (frecuencia.get(t, 0) + 1)) for t in grupo)
+
+    peso_titulo = peso(tokens)
+    mejor, cercana = 0.0, None
+    for referencia in _candidatos_mas_parecidos(articulo, lista_negra_por_ancla, 60):
+        comunes = tokens.intersection(referencia.get("tokens_repeticion", ()))
+        if len(comunes) < 2 or not peso_titulo:
+            continue
+        parecido = peso(comunes) / peso_titulo
+        if parecido > mejor:
+            mejor, cercana = parecido, referencia
+
+    articulo["parecido_bloqueados"] = round(mejor * 100)
+    articulo["exclusividad"] = "ALTA" if mejor < 0.25 else ("MEDIA" if mejor < 0.40 else "REVISAR")
+    articulo["nota_parecida"] = (
+        f"{cercana.get('titulo', '')} ({cercana.get('fuente', '').replace(' Base', '')})"
+        if cercana and mejor >= 0.25 else ""
+    )
 
 
 def _metricas_similitud_articulos(articulo, referencia):
@@ -898,8 +1040,10 @@ def _obtener_contexto_profundo_articulo(articulo):
 
 def _dictamen_ollama_mismo_tema(articulo, referencia):
     global OLLAMA_VALIDACIONES_RESTANTES
+    if OLLAMA_VALIDACIONES_RESTANTES <= 0:
+        return False
     ollama_cli = _resolver_ollama_cli()
-    if not ollama_cli or OLLAMA_VALIDACIONES_RESTANTES <= 0:
+    if not ollama_cli:
         return False
 
     cache = _cargar_cache_ollama_similitud()
@@ -1001,7 +1145,7 @@ def _es_razon_medio_prohibido(razon):
         if _normalizar_texto_medio(cfg["label"]) in razon_norm:
             return True
         for dominio in cfg["dominios"]:
-            if dominio in razon_norm:
+            if _normalizar_texto_medio(dominio) in razon_norm:
                 return True
     return False
 
@@ -1560,15 +1704,13 @@ def _cargar_lista_negra_medios(fecha_inicio=None, fecha_fin=None, verbose=True):
 
 
 def _es_coincidencia_lista_negra(articulo, lista_negra_hashes, lista_negra_por_ancla):
-    if _es_coincidencia_indice_repeticion(
-        articulo,
-        lista_negra_hashes,
-        lista_negra_por_ancla,
-        max_candidatos=90,
-    ):
+    if articulo.get("hash_repeticion") in lista_negra_hashes:
         return True
 
-    candidatos = _obtener_candidatos_repeticion(articulo, lista_negra_por_ancla, max_candidatos=28)
+    candidatos = _candidatos_mas_parecidos(articulo, lista_negra_por_ancla, 40)
+    if any(_es_articulo_muy_parecido(articulo, referencia) for referencia in candidatos):
+        return True
+
     for referencia in candidatos[:12]:
         if _es_coincidencia_prohibida_extrema(articulo, referencia):
             return True

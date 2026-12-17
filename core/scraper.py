@@ -71,12 +71,11 @@ def _parsear_fecha_rss(fecha_str):
             return dt.astimezone(timezone.utc)
         except (ValueError, TypeError):
             continue
-    if hasattr(fecha_str, 'tm_year'):
-        try:
-            return datetime(*fecha_str[:6], tzinfo=timezone.utc)
-        except Exception:
-            pass
-    return None
+    try:  # ISO sin segundos, común en sitemaps: 2026-12-17T10:32-05:00
+        dt = datetime.fromisoformat(fecha_str.replace("Z", "+00:00"))
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except ValueError:
+        return None
 
 def _es_fecha_confiable(dt):
     if dt is None:
@@ -117,6 +116,10 @@ def _extraer_fecha_desde_url(url):
             continue
     return None
 
+NS_SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+NS_NEWS = "{http://www.google.com/schemas/sitemap-news/0.9}"
+
+
 def parsear_feed(xml_str, nombre_fuente):
     articulos = []
     lista_negra = []
@@ -129,7 +132,9 @@ def parsear_feed(xml_str, nombre_fuente):
     ns_atom = {"atom": "http://www.w3.org/2005/Atom"}
     es_atom = "feed" in root.tag.lower()
 
-    items = (
+    es_sitemap = root.tag == f"{NS_SITEMAP}urlset"
+
+    items = root.findall(f"{NS_SITEMAP}url") if es_sitemap else (
         root.findall(".//atom:entry", ns_atom) or root.findall(".//entry")
     ) if es_atom else root.findall(".//item")
 
@@ -140,7 +145,13 @@ def parsear_feed(xml_str, nombre_fuente):
                 el = item.find(ns_tag, ns_atom)
             return (el.text or "").strip() if el is not None else ""
 
-        if es_atom:
+        if es_sitemap:
+            titulo = re.sub(r"\s+\|\s+[^|]{2,40}$", "", _get(f".//{NS_NEWS}title"))  # " | Medio"
+            url = _get(f"{NS_SITEMAP}loc")
+            fecha_str = _get(f".//{NS_NEWS}publication_date")
+            descripcion = _get(f".//{NS_NEWS}keywords")
+            fuente_rss = _get(f".//{NS_NEWS}name")
+        elif es_atom:
             titulo = _get("title") or _get("atom:title", "atom:title")
             url = ""
             link_el = item.find("link") or item.find("{http://www.w3.org/2005/Atom}link")
@@ -156,7 +167,7 @@ def parsear_feed(xml_str, nombre_fuente):
             descripcion = _get("description") or _get("summary")
             fuente_rss = _get("source") or ""
 
-        if not titulo or not url:
+        if not titulo or not url or titulo.startswith("- "):  # "- Medio": nota sin titular
             continue
 
         fecha_dt = _parsear_fecha_rss(fecha_str)

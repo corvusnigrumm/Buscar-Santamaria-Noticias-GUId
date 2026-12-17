@@ -34,11 +34,13 @@ jobs:
     - name: Smoke test — app module loads
       run: |
         python -c "
-        # Verify buscador_noticias loads without GUI
-        import buscador_noticias
-        print(f'✅ buscador_noticias loaded — {len(buscador_noticias.FUENTES_RSS)} RSS feeds configured')
-        print(f'✅ {len(buscador_noticias.CATEGORIAS_GUI)} GUI categories available')
-        print(f'✅ DOMINIOS_PERMITIDOS: {len(buscador_noticias.DOMINIOS_PERMITIDOS)} domains')
+        # Verify the engine loads without GUI
+        import core.search
+        from core.config import FUENTES_RSS, DOMINIOS_PERMITIDOS
+        from core.filters import CATEGORIAS_GUI
+        print(f'✅ motor cargado — {len(FUENTES_RSS)} RSS feeds configured')
+        print(f'✅ {len(CATEGORIAS_GUI)} GUI categories available')
+        print(f'✅ DOMINIOS_PERMITIDOS: {len(DOMINIOS_PERMITIDOS)} domains')
         "
 
     - name: Verify Streamlit config
