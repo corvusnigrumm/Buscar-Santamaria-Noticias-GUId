@@ -496,14 +496,14 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown('<div class="section-lbl">4 · Inteligencia Artificial</div>', unsafe_allow_html=True)
-    usar_gemini = st.checkbox("🤖 Enriquecer con Groq AI (Tags + Score)", value=False,
-                              help="Usa Groq (Llama 3) para extraer tags SEO y puntaje de tendencia por artículo.")
+    usar_ia = st.checkbox("🤖 Enriquecer con Groq AI (Tags + Score)", value=False,
+                              help="Usa Groq (gpt-oss-120b) para extraer tags SEO y puntajes de las 90 noticias más valiosas. Añade unos minutos a la búsqueda.")
     
     # Debug UI: Mostrar si Groq está realmente inicializado o no
-    if usar_gemini:
+    if usar_ia:
         try:
-            from core.ai_tags import GeminiTagService
-            _svc = GeminiTagService()
+            from core.ai_tags import GroqTagService
+            _svc = GroqTagService()
             if not _svc.disponible:
                 st.error("⚠️ La IA está desactivada. Revisa que exista GROQ_API_KEY en Render (Environment) o en tu archivo .env.")
         except Exception as e:
@@ -601,7 +601,7 @@ with col_main:
                         verbose=False,
                         tipo_noticias=tipo_noticias,
                         filtrar_argentina=filtrar_argentina,
-                        usar_gemini=usar_gemini,
+                        usar_ia=usar_ia,
                     ))
                     dt = time.time() - t0
                     resultado['tiempo_ejecucion'] = dt
@@ -638,7 +638,7 @@ if 'resultado_busqueda' in st.session_state:
                 <div><span class="tg">[DONE]</span> Búsqueda completada exitosamente</div>
                 <div><span class="tc">[TIME]</span> Tiempo: <span class="ty">{dt:.1f}s</span></div>
                 <div><span class="tc">[DATA]</span> Artículos únicos: <span class="tg">{len(noticias)}</span></div>
-                <div><span class="tg">[AI]</span> Groq Tags: <span class="ty">{'\u2713 Activo' if resultado.get('gemini_usado') else '\u2717 No usado'}</span></div>
+                <div><span class="tg">[AI]</span> Groq Tags: <span class="ty">{'\u2713 Activo' if resultado.get('ia_usada') else '\u2717 No usado'}</span></div>
                 <div class="td">──────────────────────────────────────</div>
                 <div><span class="tg">[XLSX]</span> Excel generado y listo para descarga</div>
             </div>

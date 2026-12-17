@@ -9,7 +9,7 @@ from core.config import (
     ZONA_COLOMBIA
 )
 from core.scraper import fetch_fuente_async
-from core.ai_tags import GeminiTagService, enriquecer_metadatos_seo
+from core.ai_tags import GroqTagService, enriquecer_metadatos_seo
 from core.filters import (
     _fecha_a_date_colombia, _es_razon_medio_prohibido, _esta_bloqueado,
     _articulo_es_nacional_colombia, _articulo_cumple_filtro_mundo,
@@ -105,7 +105,7 @@ async def _cargar_lista_negra_medios_async(session, fecha_inicio=None, fecha_fin
 async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None, fecha_fin=None,
                     max_por_fuente=20, max_total=2000, verbose=True,
                     tipo_noticias="ambas", filtrar_argentina=True,
-                    usar_gemini=True):
+                    usar_ia=True):
 
     cats_filtrado = _ordenar_categorias(categorias_seleccionadas)
     cats_filtrado_set = set(cats_filtrado) if cats_filtrado else None
@@ -126,7 +126,7 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
     if verbose:
         log.info("")
         log.info("=" * 60)
-        log.info("  BUSCADOR SANTAMARIA 8.0 — ASYNC ENGINE + GEMINI AI")
+        log.info("  BUSCADOR SANTAMARIA 8.0 — ASYNC ENGINE + GROQ AI")
         log.info("=" * 60)
 
     _reiniciar_validaciones_ollama(MAX_VALIDACIONES_OLLAMA_POR_BUSQUEDA)
@@ -271,18 +271,18 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
         )
         resultado = todas[:max_total]
 
-        # ── Enriquecimiento con Gemini AI ───────────────────
-        gemini_usado = False
-        if usar_gemini and resultado:
-            gemini = GeminiTagService()
-            if gemini.disponible:
+        # ── Enriquecimiento con Groq AI ───────────────────
+        ia_usada = False
+        if usar_ia and resultado:
+            servicio_ia = GroqTagService()
+            if servicio_ia.disponible:
                 if verbose:
                     log.info("")
-                    log.info("  🤖 Enriqueciendo artículos con Gemini AI...")
-                resultado = await gemini.generar_tags_batch(resultado)
-                gemini_usado = True
+                    log.info("  🤖 Enriqueciendo artículos con Groq AI...")
+                resultado = await servicio_ia.generar_tags_batch(resultado)
+                ia_usada = True
             elif verbose:
-                log.info("  [SKIP] Gemini AI no disponible (sin API key).")
+                log.info("  [SKIP] Groq AI no disponible (sin API key).")
 
         if resultado:
             resultado = [enriquecer_metadatos_seo(art) for art in resultado]
@@ -305,5 +305,5 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
             "fuentes_fallidas": fuentes_fallidas,
             "conteo_fuentes": conteo_fuentes,
             "notificacion": None,
-            "gemini_usado": gemini_usado,
+            "ia_usada": ia_usada,
         }

@@ -224,17 +224,22 @@ def enriquecer_metadatos_seo(articulo: dict) -> dict:
     art["evergreen_intent"] = evergreen_intent
     return art
 
-class GeminiTagService:
-    """Servicio que enriquece artículos con tags SEO y scoring de tendencias via Groq AI (Llama 3).
-       Mantenemos el nombre de clase 'GeminiTagService' por compatibilidad con el resto del código."""
+class GroqTagService:
+    """Servicio que enriquece artículos con tags SEO y scoring de tendencias via Groq AI."""""
 
     BATCH_SIZE = 15  # artículos por request
-    MAX_RPM = 25     # requests por minuto permitidos por Groq
+    MODELO = "openai/gpt-oss-120b"
+    # Límites del plan gratuito de Groq: 8.000 tokens por minuto y 100 consultas al día.
+    # Por eso se etiquetan primero las noticias con más valor y no todas.
+    TOKENS_POR_MINUTO = 8000
+    MAX_ARTICULOS = 90
 
     def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.environ.get("GROQ_API_KEY", "")
         self.client = None
         self._disponible = False
+        self._agotado = False
+        self._tokens_usados = 0
 
         if not self.api_key:
             log.warning("[Groq AI] No se encontró GROQ_API_KEY. Tags deshabilitados.")
@@ -242,7 +247,7 @@ class GeminiTagService:
 
         try:
             from groq import AsyncGroq
-            self.client = AsyncGroq(api_key=self.api_key)
+            self.client = AsyncGroq(api_key=self.api_key, max_retries=4)
             self._disponible = True
             log.info("[Groq AI] Servicio de tags AI inicializado correctamente.")
         except ImportError:
@@ -286,10 +291,13 @@ Formato exacto:
         try:
             response = await self.client.chat.completions.create(
                 messages=[{"role": "user", "content": prompt}],
-                model="llama-3.3-70b-versatile",
+                model=self.MODELO,
                 response_format={"type": "json_object"},
-                temperature=0.3
+                temperature=0.3,
+                reasoning_effort="medium",
+                max_completion_tokens=4096,  # incluye el razonamiento; con 2048 el JSON se corta
             )
+            self._tokens_usados = response.usage.total_tokens if response.usage else 0
 
             texto = response.choices[0].message.content.strip()
             data = json.loads(texto)
@@ -300,6 +308,8 @@ Formato exacto:
             return None
         except Exception as e:
             log.warning(f"[Groq AI] Error en llamada API: {e}")
+            # Límite agotado tras los reintentos, o clave inválida: seguir no serviría
+            self._agotado = getattr(e, "status_code", None) in (401, 403, 429)
             return None
 
     async def generar_tags_batch(self, articulos: list[dict], callback=None) -> list[dict]:
@@ -325,6 +335,15 @@ Formato exacto:
                 sin_cache.append(art)
                 indices_sin_cache.append(i)
 
+        # Primero las oportunidades: exclusivas y con más medios cubriéndolas
+        orden = {"ALTA": 0, "MEDIA": 1}
+        sin_cache.sort(key=lambda a: (
+            orden.get(a.get("exclusividad"), 2) == 2,
+            -len(a.get("medios", ())),
+            orden.get(a.get("exclusividad"), 2),
+        ))
+        sin_cache = sin_cache[:self.MAX_ARTICULOS]
+
         if sin_cache:
             log.info(f"[Groq AI] {procesados}/{total} desde caché. Procesando {len(sin_cache)} artículos nuevos...")
         else:
@@ -337,11 +356,16 @@ Formato exacto:
         ]
 
         for batch_idx, batch in enumerate(batches):
+            if self._agotado:
+                log.warning("[Groq AI] Límite de Groq agotado o clave rechazada. El resto queda sin tags.")
+                break
             if batch_idx > 0:
-                await asyncio.sleep(60.0 / self.MAX_RPM)
+                await asyncio.sleep(max(0.0, self._tokens_usados * 60 / self.TOKENS_POR_MINUTO - duracion))
 
+            inicio = time.monotonic()
             prompt = self._construir_prompt(batch)
             resultados = await self._llamar_ai(prompt)
+            duracion = time.monotonic() - inicio
 
             if resultados and isinstance(resultados, list):
                 for item in resultados:
@@ -383,5 +407,5 @@ Formato exacto:
             log.info(f"[Groq AI] Progreso: {procesados}/{total} artículos procesados.")
 
         _guardar_cache()
-        log.info(f"[Groq AI] ✓ Enriquecimiento completado. {total} artículos con tags y scores.")
+        log.info(f"[Groq AI] ✓ Enriquecimiento completado: {procesados} de {total} artículos revisados por la IA.")
         return articulos
