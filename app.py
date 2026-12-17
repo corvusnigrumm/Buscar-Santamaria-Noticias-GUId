@@ -32,7 +32,7 @@ except Exception:
     _pil_logo = "🛡️"
 
 st.set_page_config(
-    page_title="Buscador Santamaria 8.0",
+    page_title="Buscador Santamaria 8.1",
     page_icon=_pil_logo,
     layout="wide",
     initial_sidebar_state="expanded"
@@ -395,8 +395,8 @@ try:
                  style="width:64px; height:64px; object-fit:contain; flex-shrink:0;
                         filter: drop-shadow(0 2px 8px rgba(0,0,0,0.35));" />
             <div>
-                <div class="version">B.N.A.S 8.0</div>
-                <h1 style="margin:4px 0 0;">Buscador Santamaria 8.0 — Motor de Noticias con IA</h1>
+                <div class="version">B.N.A.S 8.1</div>
+                <h1 style="margin:4px 0 0;">Buscador Santamaria 8.1 — Motor de Noticias con IA</h1>
                 <div class="sub">Configure los parámetros de búsqueda para la extracción y análisis de datos de prensa global y local.</div>
             </div>
         </div>
@@ -405,8 +405,8 @@ try:
 except Exception:
     st.markdown("""
     <div class="banner">
-        <div class="version">B.N.A.S 8.0</div>
-        <h1>🛡️ Buscador Santamaria 8.0 — Motor de Noticias con IA</h1>
+        <div class="version">B.N.A.S 8.1</div>
+        <h1>🛡️ Buscador Santamaria 8.1 — Motor de Noticias con IA</h1>
         <div class="sub">Configure los parámetros de búsqueda para la extracción y análisis de datos de prensa global y local.</div>
     </div>
     """, unsafe_allow_html=True)
@@ -432,7 +432,7 @@ with st.sidebar:
         <div style="text-align:center; margin-bottom:20px;">
             <img src="data:image/png;base64,{_b64}"
                  style="width:80px; height:80px; object-fit:contain; margin-bottom:8px;" />
-            <div style="font-weight:800; font-size:1.1rem; color:#005931;">B.N.A.S 8.0</div>
+            <div style="font-weight:800; font-size:1.1rem; color:#005931;">B.N.A.S 8.1</div>
             <div style="font-size:10px; font-weight:600; color:#6f7a70; letter-spacing:0.08em;
                         text-transform:uppercase; margin-top:3px;">Panel de Control</div>
         </div>
@@ -440,7 +440,7 @@ with st.sidebar:
     except Exception:
         st.markdown("""
         <div style="text-align:center; margin-bottom:20px;">
-            <div style="font-weight:800; font-size:1.1rem; color:#005931;">🛡️ B.N.A.S 8.0</div>
+            <div style="font-weight:800; font-size:1.1rem; color:#005931;">🛡️ B.N.A.S 8.1</div>
             <div style="font-size:10px; font-weight:600; color:#6f7a70; letter-spacing:0.08em;
                         text-transform:uppercase; margin-top:3px;">Panel de Control</div>
         </div>
@@ -497,7 +497,7 @@ with st.sidebar:
     st.markdown("---")
     st.markdown('<div class="section-lbl">4 · Inteligencia Artificial</div>', unsafe_allow_html=True)
     usar_ia = st.checkbox("🤖 Enriquecer con Groq AI (Tags + Score)", value=False,
-                              help="Usa Groq (gpt-oss-120b) para extraer tags SEO y puntajes de las 90 noticias más valiosas. Añade unos minutos a la búsqueda.")
+                              help="Usa Groq (gpt-oss-120b, con Qwen de refuerzo) para extraer tags SEO y puntajes de las noticias más valiosas, unas 100. Añade unos minutos a la búsqueda.")
     
     # Debug UI: Mostrar si Groq está realmente inicializado o no
     if usar_ia:
@@ -566,7 +566,7 @@ with col_aside:
             <div class="term-title">Terminal de Proceso</div>
         </div>
         <div class="term-body">
-            <div><span class="tg">[READY]</span> Motor B.N.A.S v8.0 inicializado</div>
+            <div><span class="tg">[READY]</span> Motor B.N.A.S v8.1 inicializado</div>
             <div><span class="tb">[SYNC]</span> Fuentes RSS configuradas ... OK</div>
             <div><span class="tb">[SYNC]</span> Whitelist de dominios cargada ... OK</div>
             <div class="td">──────────────────────────────────────</div>

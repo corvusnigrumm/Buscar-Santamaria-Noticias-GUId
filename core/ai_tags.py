@@ -5,6 +5,7 @@ import hashlib
 import time
 import re
 import unicodedata
+from collections import deque
 from core.logger import logger as log
 from core.filters import DATA_APP_DIR
 
@@ -227,19 +228,42 @@ def enriquecer_metadatos_seo(articulo: dict) -> dict:
 class GroqTagService:
     """Servicio que enriquece artículos con tags SEO y scoring de tendencias via Groq AI."""""
 
-    BATCH_SIZE = 15  # artículos por request
-    MODELO = "openai/gpt-oss-120b"
-    # Límites del plan gratuito de Groq: 8.000 tokens por minuto y 100 consultas al día.
+    # Cada modelo tiene su propio cupo gratuito en Groq (100 consultas al día), medido el 2026-12-17.
     # Por eso se etiquetan primero las noticias con más valor y no todas.
-    TOKENS_POR_MINUTO = 8000
+    PRINCIPAL = {
+        "nombre": "gpt-oss-120b",
+        "lote": 15,
+        "tokens_por_minuto": 8000,   # entrada + salida
+        "solo_salida": False,
+        "parametros": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0.3,
+            "reasoning_effort": "medium",
+            "max_completion_tokens": 5500,  # incluye el razonamiento; si se queda corto, corta el JSON
+        },
+    }
+    # Refuerzo: avanza en paralelo con noticias extra y rescata lo que falle en el principal
+    REFUERZO = {
+        "nombre": "qwen3.8-27b",
+        "lote": 6,                   # su límite es de 1.000 tokens de salida por minuto
+        "tokens_por_minuto": 1000,
+        "solo_salida": True,
+        "parametros": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0.6,
+            "top_p": 0.95,
+            "reasoning_effort": "none",     # razonar gastaría el cupo de salida
+            "max_completion_tokens": 950,   # por encima de 1.000 Groq rechaza el lote
+        },
+    }
     MAX_ARTICULOS = 90
+    MAX_LOTES_RESCATE = 5  # noticias que falló el principal
+    MAX_LOTES_EXTRA = 4    # noticias adicionales, mientras el principal trabaja
 
     def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.environ.get("GROQ_API_KEY", "")
         self.client = None
         self._disponible = False
-        self._agotado = False
-        self._tokens_usados = 0
 
         if not self.api_key:
             log.warning("[Groq AI] No se encontró GROQ_API_KEY. Tags deshabilitados.")
@@ -284,33 +308,54 @@ Formato exacto:
   ]
 }}"""
 
-    async def _llamar_ai(self, prompt: str) -> list[dict] | None:
-        if not self.client:
-            return None
-
+    async def _llamar_ai(self, prompt: str, modelo: dict) -> tuple[list, int, bool]:
+        """Devuelve (resultados, tokens que cuentan para el límite, si conviene dejar de usar el modelo)."""
         try:
             response = await self.client.chat.completions.create(
                 messages=[{"role": "user", "content": prompt}],
-                model=self.MODELO,
                 response_format={"type": "json_object"},
-                temperature=0.3,
-                reasoning_effort="medium",
-                max_completion_tokens=4096,  # incluye el razonamiento; con 2048 el JSON se corta
+                **modelo["parametros"],
             )
-            self._tokens_usados = response.usage.total_tokens if response.usage else 0
-
-            texto = response.choices[0].message.content.strip()
-            data = json.loads(texto)
-            return data.get("resultados", [])
-
+            uso = response.usage
+            tokens = (uso.completion_tokens if modelo["solo_salida"] else uso.total_tokens) if uso else 0
+            data = json.loads(response.choices[0].message.content or "")
+            resultados = data.get("resultados") if isinstance(data, dict) else None
+            return (resultados if isinstance(resultados, list) else []), tokens, False
         except json.JSONDecodeError as e:
-            log.warning(f"[Groq AI] Respuesta no es JSON válido: {e}")
-            return None
+            log.warning(f"[Groq AI] {modelo['nombre']}: respuesta no es JSON válido: {e}")
+            return [], modelo["tokens_por_minuto"], False
         except Exception as e:
-            log.warning(f"[Groq AI] Error en llamada API: {e}")
+            log.warning(f"[Groq AI] {modelo['nombre']}: error en llamada API: {e}")
             # Límite agotado tras los reintentos, o clave inválida: seguir no serviría
-            self._agotado = getattr(e, "status_code", None) in (401, 403, 429)
-            return None
+            return [], 0, getattr(e, "status_code", None) in (401, 403, 429)
+
+    async def _etiquetar_lote(self, lote: list[dict], modelo: dict) -> tuple[list[dict], float, bool]:
+        """Etiqueta un lote. Devuelve (noticias sin etiquetar, segundos a esperar, modelo agotado)."""
+        inicio = time.monotonic()
+        resultados, tokens, agotado = await self._llamar_ai(self._construir_prompt(lote), modelo)
+        listos = set()
+        for item in resultados:
+            if not isinstance(item, dict):
+                continue
+            try:
+                idx = int(item.get("id", -1))
+            except (TypeError, ValueError):
+                continue
+            if not 0 <= idx < len(lote):
+                continue
+            art = lote[idx]
+            _aplicar_datos_ia(art, item)
+            if not art["tags"]:
+                continue
+            art.update(enriquecer_metadatos_seo(art))
+            listos.add(idx)
+            _cache[_hash_articulo(art.get("titulo", ""), art.get("url", ""))] = {
+                campo: art[campo] for campo in (
+                    "tags", "trend_score", "trend_reason", "seo_angle", "visibility_score", "target_audience",
+                )
+            }
+        espera = tokens * 60 / modelo["tokens_por_minuto"] - (time.monotonic() - inicio)
+        return [a for i, a in enumerate(lote) if i not in listos], max(0.0, espera), agotado
 
     async def generar_tags_batch(self, articulos: list[dict], callback=None) -> list[dict]:
         if not self._disponible:
@@ -322,9 +367,8 @@ Formato exacto:
         total = len(articulos)
         procesados = 0
         sin_cache = []
-        indices_sin_cache = []
 
-        for i, art in enumerate(articulos):
+        for art in articulos:
             h = _hash_articulo(art.get("titulo", ""), art.get("url", ""))
             if h in _cache:
                 cached = _cache[h]
@@ -333,7 +377,6 @@ Formato exacto:
                 procesados += 1
             else:
                 sin_cache.append(art)
-                indices_sin_cache.append(i)
 
         # Primero las oportunidades: exclusivas y con más medios cubriéndolas
         orden = {"ALTA": 0, "MEDIA": 1}
@@ -342,6 +385,7 @@ Formato exacto:
             -len(a.get("medios", ())),
             orden.get(a.get("exclusividad"), 2),
         ))
+        extras = deque(sin_cache[self.MAX_ARTICULOS:])
         sin_cache = sin_cache[:self.MAX_ARTICULOS]
 
         if sin_cache:
@@ -350,62 +394,69 @@ Formato exacto:
             log.info(f"[Groq AI] {total}/{total} artículos ya en caché. Sin llamadas API.")
             return articulos
 
-        batches = [
-            sin_cache[i:i + self.BATCH_SIZE]
-            for i in range(0, len(sin_cache), self.BATCH_SIZE)
-        ]
+        por_rescatar = deque()
+        principal_termino = asyncio.Event()
+        conteo = {self.PRINCIPAL["nombre"]: 0, self.REFUERZO["nombre"]: 0}
 
-        for batch_idx, batch in enumerate(batches):
-            if self._agotado:
-                log.warning("[Groq AI] Límite de Groq agotado o clave rechazada. El resto queda sin tags.")
-                break
-            if batch_idx > 0:
-                await asyncio.sleep(max(0.0, self._tokens_usados * 60 / self.TOKENS_POR_MINUTO - duracion))
-
-            inicio = time.monotonic()
-            prompt = self._construir_prompt(batch)
-            resultados = await self._llamar_ai(prompt)
-            duracion = time.monotonic() - inicio
-
-            if resultados and isinstance(resultados, list):
-                for item in resultados:
-                    if not isinstance(item, dict):
-                        continue
-                    try:
-                        idx_local = int(item.get("id", -1))
-                    except (TypeError, ValueError):
-                        continue
-                    if 0 <= idx_local < len(batch):
-                        art = batch[idx_local]
-                        _aplicar_datos_ia(art, item)
-                        art.update(enriquecer_metadatos_seo(art))
-
-                        h = _hash_articulo(art.get("titulo", ""), art.get("url", ""))
-                        _cache[h] = {
-                            "tags": art["tags"],
-                            "trend_score": art["trend_score"],
-                            "trend_reason": art["trend_reason"],
-                            "seo_angle": art.get("seo_angle", ""),
-                            "visibility_score": art.get("visibility_score", 0),
-                            "target_audience": art.get("target_audience", ""),
-                        }
-            else:
-                log.warning(f"[Groq AI] Batch {batch_idx + 1}/{len(batches)} sin resultados.")
-                for art in batch:
-                    art.setdefault("tags", [])
-                    art.setdefault("trend_score", 0)
-                    art.setdefault("trend_reason", "Sin datos")
-                    art.setdefault("seo_angle", "")
-                    art.setdefault("visibility_score", 0)
-                    art.setdefault("target_audience", "")
-                    art.update(enriquecer_metadatos_seo(art))
-
-            procesados += len(batch)
+        def anotar(modelo, cantidad):
+            conteo[modelo["nombre"]] += cantidad
+            hechos = procesados + sum(conteo.values())
+            log.info(f"[Groq AI] {modelo['nombre']}: +{cantidad}. Etiquetadas: {hechos}/{total}.")
             if callback:
-                callback(procesados, total)
+                callback(hechos, total)
 
-            log.info(f"[Groq AI] Progreso: {procesados}/{total} artículos procesados.")
+        async def trabajar_principal():
+            modelo = self.PRINCIPAL
+            try:
+                for inicio in range(0, len(sin_cache), modelo["lote"]):
+                    lote = sin_cache[inicio:inicio + modelo["lote"]]
+                    faltantes, espera, agotado = await self._etiquetar_lote(lote, modelo)
+                    por_rescatar.extend(faltantes)
+                    anotar(modelo, len(lote) - len(faltantes))
+                    siguiente = inicio + modelo["lote"]
+                    if agotado:
+                        por_rescatar.extend(sin_cache[siguiente:])
+                        log.warning(f"[Groq AI] {modelo['nombre']} sin cupo o rechazado: sigue el refuerzo.")
+                        break
+                    if siguiente < len(sin_cache):
+                        await asyncio.sleep(espera)
+            finally:
+                principal_termino.set()
+
+        async def trabajar_refuerzo():
+            modelo = self.REFUERZO
+            rescates = lotes_extra = 0
+            while rescates < self.MAX_LOTES_RESCATE:
+                # Lo fallido va primero; las extra solo mientras el principal siga, para no alargar la búsqueda
+                puede_extra = not principal_termino.is_set() and lotes_extra < self.MAX_LOTES_EXTRA
+                origen = por_rescatar or (extras if puede_extra else None)
+                if not origen:
+                    if principal_termino.is_set():
+                        break
+                    await asyncio.sleep(0.5)
+                    continue
+                if origen is por_rescatar:
+                    rescates += 1
+                else:
+                    lotes_extra += 1
+                lote = [origen.popleft() for _ in range(min(modelo["lote"], len(origen)))]
+                faltantes, espera, agotado = await self._etiquetar_lote(lote, modelo)
+                anotar(modelo, len(lote) - len(faltantes))
+                if agotado:
+                    log.warning(f"[Groq AI] {modelo['nombre']} sin cupo o rechazado: se detiene el refuerzo.")
+                    break
+                limite = time.monotonic() + espera
+                try:
+                    await asyncio.wait_for(principal_termino.wait(), espera)
+                except asyncio.TimeoutError:
+                    continue
+                if not por_rescatar:
+                    break
+                await asyncio.sleep(max(0.0, limite - time.monotonic()))
+
+        await asyncio.gather(trabajar_principal(), trabajar_refuerzo())
 
         _guardar_cache()
-        log.info(f"[Groq AI] ✓ Enriquecimiento completado: {procesados} de {total} artículos revisados por la IA.")
+        log.info(f"[Groq AI] ✓ Enriquecimiento completado: {procesados + sum(conteo.values())} de {total} "
+                 f"({', '.join(f'{k}: {v}' for k, v in conteo.items())}).")
         return articulos

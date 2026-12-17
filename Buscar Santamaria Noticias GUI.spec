@@ -55,7 +55,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='Buscador Santamaria 8.0 - Actualización',
+    name='Buscador Santamaria 8.1 - Actualización',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

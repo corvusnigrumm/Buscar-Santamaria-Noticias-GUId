@@ -126,7 +126,7 @@ async def buscar_noticias_async(categorias_seleccionadas=None, fecha_inicio=None
     if verbose:
         log.info("")
         log.info("=" * 60)
-        log.info("  BUSCADOR SANTAMARIA 8.0 — ASYNC ENGINE + GROQ AI")
+        log.info("  BUSCADOR SANTAMARIA 8.1 — ASYNC ENGINE + GROQ AI")
         log.info("=" * 60)
 
     _reiniciar_validaciones_ollama(MAX_VALIDACIONES_OLLAMA_POR_BUSQUEDA)
